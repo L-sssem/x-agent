@@ -53,6 +53,7 @@ class KnowledgeRecord(TypedDict, total=False):
     hypothesis: str
     verification_result: str | None
     last_validated_at: str
+    success_count: int
     updated_at: str
 
 
@@ -335,6 +336,37 @@ class SupabaseClient:
             self._client.table("notifications").insert(payload).execute()
 
         await asyncio.to_thread(_insert)
+
+
+    async def get_knowledge_confidence_candidates(self) -> list[KnowledgeRecord]:
+        """Fetch knowledge rows required for confidence promotion/demotion checks."""
+
+        def _query() -> list[dict[str, Any]]:
+            response = (
+                self._client.table("knowledge")
+                .select("id,confidence,last_validated_at,success_count,updated_at")
+                .order("updated_at", desc=False)
+                .execute()
+            )
+            return list(response.data or [])
+
+        rows: list[dict[str, Any]] = await asyncio.to_thread(_query)
+        return [KnowledgeRecord(**row) for row in rows]
+
+    async def update_knowledge_confidence(self, *, knowledge_id: str, confidence: str) -> None:
+        """Update confidence and updated_at timestamp for a knowledge row."""
+        if confidence not in {"hypothesis", "mid", "high"}:
+            raise ValueError(f"Unsupported confidence: {confidence}")
+
+        payload: dict[str, Any] = {
+            "confidence": confidence,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        def _update() -> None:
+            self._client.table("knowledge").update(payload).eq("id", knowledge_id).execute()
+
+        await asyncio.to_thread(_update)
 
     async def _delete_post(self, *, post_id: str) -> None:
         """Best-effort rollback helper for create_post_and_schedule."""
