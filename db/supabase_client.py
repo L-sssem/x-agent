@@ -10,7 +10,7 @@ import asyncio
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, TypedDict
 
 from supabase import Client, create_client
@@ -56,6 +56,30 @@ class KnowledgeRecord(TypedDict, total=False):
     success_count: int
     updated_at: str
 
+
+
+
+class NotificationRecord(TypedDict, total=False):
+    """notifications row for dashboard."""
+
+    id: str
+    account_id: str | None
+    level: str
+    title: str
+    message: str
+    is_read: bool
+    created_at: str
+
+
+class ScheduleRecord(TypedDict, total=False):
+    """schedules row for dashboard list."""
+
+    id: str
+    account_id: str
+    post_id: str
+    status: str
+    scheduled_at: str
+    created_at: str
 
 class PostInsertPayload(TypedDict, total=False):
     """Insert payload for posts table."""
@@ -119,6 +143,70 @@ class SupabaseClient:
 
         rows: list[dict[str, Any]] = await asyncio.to_thread(_query)
         return [AccountRecord(**row) for row in rows]
+
+    async def get_recent_notifications(self, *, limit: int = 20) -> list[NotificationRecord]:
+        """Return recent notifications for dashboard home."""
+
+        def _query() -> list[dict[str, Any]]:
+            response = (
+                self._client.table("notifications")
+                .select("id,account_id,level,title,message,is_read,created_at")
+                .order("created_at", desc=True)
+                .limit(limit)
+                .execute()
+            )
+            return list(response.data or [])
+
+        rows: list[dict[str, Any]] = await asyncio.to_thread(_query)
+        return [NotificationRecord(**row) for row in rows]
+
+    async def get_schedules_for_date(self, *, target_date: date) -> list[ScheduleRecord]:
+        """Return all schedules for UTC target_date."""
+        start_utc: datetime = datetime.combine(target_date, time.min, tzinfo=timezone.utc)
+        end_utc: datetime = start_utc + timedelta(days=1)
+
+        def _query() -> list[dict[str, Any]]:
+            response = (
+                self._client.table("schedules")
+                .select("id,account_id,post_id,status,scheduled_at,created_at")
+                .gte("scheduled_at", start_utc.isoformat())
+                .lt("scheduled_at", end_utc.isoformat())
+                .order("scheduled_at", desc=False)
+                .execute()
+            )
+            return list(response.data or [])
+
+        rows: list[dict[str, Any]] = await asyncio.to_thread(_query)
+        return [ScheduleRecord(**row) for row in rows]
+
+    async def get_all_ai_action_models(self) -> list[ActionModelRecord]:
+        """Return all active action model mappings."""
+
+        def _query() -> list[dict[str, Any]]:
+            response = (
+                self._client.table("ai_action_models")
+                .select("id,action_name,ai_provider,ai_model,is_active")
+                .eq("is_active", True)
+                .order("action_name", desc=False)
+                .execute()
+            )
+            return list(response.data or [])
+
+        rows: list[dict[str, Any]] = await asyncio.to_thread(_query)
+        return [ActionModelRecord(**row) for row in rows]
+
+    async def update_ai_action_model(self, *, action_id: str, ai_provider: str, ai_model: str) -> None:
+        """Update provider/model selection for an ai_action_models row."""
+        payload: dict[str, Any] = {
+            "ai_provider": ai_provider,
+            "ai_model": ai_model,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        def _update() -> None:
+            self._client.table("ai_action_models").update(payload).eq("id", action_id).execute()
+
+        await asyncio.to_thread(_update)
 
     async def get_ai_action_model(self, action_name: str) -> ActionModelRecord | None:
         """Return model assignment for a specific action_name."""
