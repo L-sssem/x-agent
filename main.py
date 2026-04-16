@@ -1,4 +1,8 @@
-"""Application entrypoint for running async APScheduler jobs."""
+"""Application entrypoint for running async APScheduler jobs.
+
+Dashboard UI is intended to run as a separate process:
+    uvicorn dashboard.app:app --reload
+"""
 
 from __future__ import annotations
 

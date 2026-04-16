@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="bg-white rounded-xl shadow p-5">
+  <form method="post" action="/settings/update" class="space-y-4">
+    {% for model in action_models %}
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center border rounded-lg p-3">
+      <input type="hidden" name="action_ids" value="{{ model.id }}" />
+      <div class="md:col-span-4">
+        <p class="font-medium">{{ model.action_name }}</p>
+      </div>
+      <div class="md:col-span-3">
+        <label class="text-xs text-slate-500">Provider</label>
+        <select name="providers" class="w-full border rounded px-2 py-2 mt-1">
+          {% for provider in provider_options %}
+          <option value="{{ provider }}" {% if provider == model.ai_provider %}selected{% endif %}>{{ provider }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="md:col-span-5">
+        <label class="text-xs text-slate-500">Model Name</label>
+        <input name="models" value="{{ model.ai_model }}" class="w-full border rounded px-2 py-2 mt-1" />
+      </div>
+    </div>
+    {% else %}
+      <p class="text-sm text-slate-500">設定可能なアクションがありません。</p>
+    {% endfor %}
+    <div>
+      <button type="submit" class="bg-slate-900 text-white rounded px-4 py-2 hover:bg-slate-700">設定を保存</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
